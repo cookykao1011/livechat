@@ -12,7 +12,7 @@
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
 <title>直播留言</title>
 <style>
   :root {
@@ -20,8 +20,8 @@
     --ink: #f3f1ff; --muted: #9aa0c8; --faint: #636a99;
     --fire: #ff6b5a; --water: #4fb3ff; --wood: #5ad17a; --light: #ffd04d; --dark: #b07cff; --heal: #ff8fc7;
     --fs: 26px;
-    --num: "Fredoka", "Noto Sans TC", -apple-system, sans-serif;
-    --body: "Noto Sans TC", -apple-system, "PingFang TC", sans-serif;
+    --num: "Fredoka", "PingFang TC", -apple-system, sans-serif;
+    --body: "PingFang TC", -apple-system, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--board); color: var(--ink); font-family: var(--body); overflow: hidden; }
@@ -379,14 +379,14 @@
       tone(988, 0, .12, .18);
     }
   }
+  let ttsQueue = 0;
   function speak(name, text) {
     if (!cfg.tts || !('speechSynthesis' in window) || !text) return;
-    if (speechSynthesis.pending && speechSynthesis.speaking) {
-      // 排隊太多就跳過，避免越唸越落後
-      if ((speak.q = (speak.q || 0) + 1) > 4) return;
-    } else speak.q = 0;
+    if (ttsQueue >= 3) return; // 排隊太多就跳過，避免越唸越落後
     const u = new SpeechSynthesisUtterance(`${name} 說，${text}`);
     u.lang = 'zh-TW'; u.rate = 1.15;
+    ttsQueue++;
+    u.onend = u.onerror = () => { ttsQueue = Math.max(0, ttsQueue - 1); };
     speechSynthesis.speak(u);
   }
 
@@ -395,6 +395,7 @@
   async function keepAwake() {
     try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
   }
+  document.addEventListener('pointerdown', () => { if (actx && actx.state !== 'running') unlockAudio(); }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') { keepAwake(); unlockAudio(); }
   });
@@ -422,25 +423,16 @@
     }
 
     setStatus('wait', '偵測直播中…');
-    sysMessage('正在尋找你頻道正在進行的直播…');
+    if (!isRetry) sysMessage('正在尋找你頻道正在進行的直播…');
     try {
-      let vid = cfg.videoId.trim();
-      if (!vid) {
-        addSearch();
-        const r = await api('search', { part: 'id', channelId: cfg.channelId, eventType: 'live', type: 'video', maxResults: 1 }, 0);
-        vid = r.items && r.items[0] && r.items[0].id && r.items[0].id.videoId;
-      }
+      const item = await findLive(myRun);
       if (myRun !== runId) return;
-      if (!vid) return notLive(myRun);
+      if (!item) return notLive(myRun);
+      const lsd = item.liveStreamingDetails;
 
-      const v = await api('videos', { part: 'snippet,liveStreamingDetails', id: vid }, 1);
-      if (myRun !== runId) return;
-      const item = v.items && v.items[0];
-      const lsd = item && item.liveStreamingDetails;
-      if (!lsd || !lsd.activeLiveChatId) return notLive(myRun);
-
-      videoId = vid; liveChatId = lsd.activeLiveChatId;
-      setStatus('live', '直播中', item.snippet && item.snippet.title);
+      videoId = item.id; liveChatId = lsd.activeLiveChatId;
+      const upcoming = item.snippet && item.snippet.liveBroadcastContent === 'upcoming';
+      setStatus(upcoming ? 'wait' : 'live', upcoming ? '待機室・還沒開播' : '直播中', item.snippet && item.snippet.title);
       if (lsd.concurrentViewers) $('viewers').textContent = Number(lsd.concurrentViewers).toLocaleString();
       chat.innerHTML = '';
       shortCloses = 0;
@@ -449,15 +441,43 @@
     } catch (e) { handleError(e, myRun); }
   }
 
+  // 找直播：先看頻道「上傳的影片」清單（2 點、開播後馬上找得到），
+  // 找不到才偶爾用搜尋當備援（搜尋有每天 100 次的上限，而且常常慢幾分鐘）
+  async function findLive(myRun) {
+    let ids = [];
+    const manual = cfg.videoId.trim();
+    if (manual) ids = [manual];
+    else {
+      const uploads = 'UU' + cfg.channelId.slice(2);
+      const pl = await api('playlistItems', { part: 'contentDetails', playlistId: uploads, maxResults: 5 }, 1);
+      ids = (pl.items || []).map(i => i.contentDetails && i.contentDetails.videoId).filter(Boolean);
+    }
+    let found = await pickLive(ids);
+    if (found || manual || myRun !== runId) return found;
+    if (retryCount % 4 === 0) {
+      addSearch();
+      const r = await api('search', { part: 'id', channelId: cfg.channelId, eventType: 'live', type: 'video', maxResults: 1 }, 0);
+      const sid = r.items && r.items[0] && r.items[0].id && r.items[0].id.videoId;
+      if (sid) found = await pickLive([sid]);
+    }
+    return found;
+  }
+  async function pickLive(ids) {
+    if (!ids.length) return null;
+    const v = await api('videos', { part: 'snippet,liveStreamingDetails', id: ids.join(',') }, 1);
+    const withChat = (v.items || []).filter(it => it.liveStreamingDetails && it.liveStreamingDetails.activeLiveChatId);
+    return withChat.find(it => it.snippet.liveBroadcastContent === 'live') || withChat.find(it => it.snippet.liveBroadcastContent === 'upcoming') || null;
+  }
+
   function notLive(myRun) {
     setStatus('', '目前沒有直播');
-    // 剛開播時 YouTube 搜尋可能要 1～2 分鐘才找得到，自動再試幾次
-    if (retryCount < 5) {
+    // 每 30 秒自動再找一次（每次約 2 點），找 30 分鐘
+    if (retryCount < 60) {
       retryCount++;
-      sysMessage(`目前沒有偵測到直播<br><small>剛開播時 YouTube 可能要 1～2 分鐘才找得到。<br>2 分鐘後自動再找一次（第 ${retryCount}/5 次）</small>`, true);
-      retryTimer = setTimeout(() => { if (myRun === runId) start(true); }, 120000);
+      sysMessage('目前沒有直播<br><small>開著這個畫面就好，開播後會自動接上。</small>', true);
+      retryTimer = setTimeout(() => { if (myRun === runId) start(true); }, 30000);
     } else {
-      sysMessage('目前沒有偵測到直播<br><small>開播後按「重新偵測」。</small>', true);
+      sysMessage('目前沒有直播<br><small>已經等了 30 分鐘，先暫停自動偵測。開播後按「重新偵測」。</small>', true);
     }
   }
 
@@ -543,7 +563,7 @@
       if (useSse && res.status === 400) { useSse = false; return streamChat(myRun); }
       return fallbackToPolling(myRun);
     }
-    setStatus('live', '直播中・即時', $('title').textContent);
+    if (!/待機室/.test($('statusText').textContent)) setStatus('live', '直播中・即時', $('title').textContent);
     const parse = makeParser(obj => handleBatch(obj, myRun));
     try {
       const reader = res.body.getReader();
@@ -564,9 +584,11 @@
     pollTimer = setTimeout(() => streamChat(myRun), 1000);
   }
 
+  let pollSince = 0;
   function fallbackToPolling(myRun) {
     if (myRun !== runId) return;
-    setStatus('live', '直播中', $('title').textContent);
+    if (!/待機室/.test($('statusText').textContent)) setStatus('live', '直播中', $('title').textContent);
+    pollSince = Date.now();
     poll(myRun);
   }
 
@@ -584,11 +606,15 @@
       list.forEach(it => renderItem(it, firstPage));
       if (firstPage) { chat.scrollTop = chat.scrollHeight; firstPage = false; }
       if (r.offlineAt) return ended();
+      // 每 5 分鐘試著切回即時模式
+      if (Date.now() - pollSince > 300000) { shortCloses = 0; pollTimer = setTimeout(() => streamChat(myRun), 1000); return; }
       const wait = Math.max(r.pollingIntervalMillis || 0, cfg.interval * 1000);
       pollTimer = setTimeout(() => poll(myRun), wait);
     } catch (e) {
       if (myRun !== runId) return;
       if (e.reason === 'liveChatEnded' || e.reason === 'liveChatNotFound') return ended();
+      // 即時模式留下的位置標記，一般模式可能不認得：清掉重來一次
+      if (e.status === 400 && pageToken && e.reason !== 'keyInvalid') { pageToken = ''; return poll(myRun); }
       if (e.status === 400 || e.status === 403) return handleError(e, myRun);
       // 網路暫時不穩：15 秒後再試
       setStatus('wait', '連線不穩，重試中…');
@@ -603,6 +629,7 @@
       const lsd = v.items && v.items[0] && v.items[0].liveStreamingDetails;
       if (!lsd) return;
       if (lsd.actualEndTime) return ended();
+      if (lsd.actualStartTime && /待機室/.test($('statusText').textContent)) setStatus('live', '直播中・即時', $('title').textContent);
       if (lsd.concurrentViewers) $('viewers').textContent = Number(lsd.concurrentViewers).toLocaleString();
     } catch (e) {}
   }
@@ -670,7 +697,7 @@
   $('btnSound').onclick = () => { cfg.sound = !cfg.sound; store.set('sound', cfg.sound); applyToggles(); if (cfg.sound) { unlockAudio(); playSound('msg', true); } };
   $('btnTts').onclick = () => {
     cfg.tts = !cfg.tts; store.set('tts', cfg.tts); applyToggles();
-    if (cfg.tts) { unlockAudio(); speak('系統', '語音唸留言已開啟'); } else if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (cfg.tts) { unlockAudio(); speak('系統', '語音唸留言已開啟'); } else if ('speechSynthesis' in window) { speechSynthesis.cancel(); ttsQueue = 0; }
   };
   $('btnSettings').onclick = () => {
     $('inKey').value = cfg.apiKey; $('inChannel').value = cfg.channelId; $('inVideo').value = cfg.videoId;
