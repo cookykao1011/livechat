@@ -175,15 +175,15 @@
     <div class="field"><label for="inVideo">指定直播（選填）</label>
       <div class="hint">留空會自動偵測。偵測不到時，可以貼上直播網址。</div>
       <input id="inVideo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空自動偵測"></div>
-    <div class="field"><label for="inInterval">留言更新頻率</label>
-      <div class="hint">越快越即時，但會用掉越多每日額度。</div>
+    <div class="field"><label for="inInterval">備用更新頻率</label>
+      <div class="hint">平常會用即時模式。只有即時模式連不上時，才改成每隔幾秒抓一次留言。</div>
       <select id="inInterval">
         <option value="5">每 5 秒・約可播 1.5 小時</option>
         <option value="8">每 8 秒・約可播 2.5 小時</option>
         <option value="12">每 12 秒・約可播 4 小時</option>
         <option value="20">每 20 秒・約可播 6 小時</option>
       </select></div>
-    <div class="quota-line">今日已用額度 <b id="quota">0</b> / 10,000</div>
+    <div class="quota-line">今日已用額度 <b id="quota">0</b> / 10,000　・　偵測直播 <b id="searches">0</b> / 100 次</div>
     <div class="actions">
       <button class="text-btn" id="btnTestSound">試聽提示音</button>
       <button class="text-btn" id="btnCancel">取消</button>
@@ -230,7 +230,14 @@
     if (q.d !== ptDate()) { q.d = ptDate(); q.n = 0; }
     q.n += n; store.set('quota', q); showQuota();
   }
+  function addSearch() {
+    const q = store.get('searches', { d: '', n: 0 });
+    if (q.d !== ptDate()) { q.d = ptDate(); q.n = 0; }
+    q.n += 1; store.set('searches', q); showQuota();
+  }
   function showQuota() {
+    const sq = store.get('searches', { d: '', n: 0 });
+    if ($('searches')) $('searches').textContent = sq.d === ptDate() ? sq.n : 0;
     const q = store.get('quota', { d: '', n: 0 });
     $('quota').textContent = (q.d === ptDate() ? q.n : 0).toLocaleString();
   }
@@ -396,6 +403,7 @@
   function stopAll() {
     runId++;
     clearTimeout(pollTimer); clearInterval(viewerTimer); clearTimeout(retryTimer);
+    if (streamCtrl) { try { streamCtrl.abort(); } catch (e) {} streamCtrl = null; }
   }
 
   async function start(isRetry) {
@@ -418,7 +426,8 @@
     try {
       let vid = cfg.videoId.trim();
       if (!vid) {
-        const r = await api('search', { part: 'id', channelId: cfg.channelId, eventType: 'live', type: 'video', maxResults: 1 }, 100);
+        addSearch();
+        const r = await api('search', { part: 'id', channelId: cfg.channelId, eventType: 'live', type: 'video', maxResults: 1 }, 0);
         vid = r.items && r.items[0] && r.items[0].id && r.items[0].id.videoId;
       }
       if (myRun !== runId) return;
@@ -434,7 +443,8 @@
       setStatus('live', '直播中', item.snippet && item.snippet.title);
       if (lsd.concurrentViewers) $('viewers').textContent = Number(lsd.concurrentViewers).toLocaleString();
       chat.innerHTML = '';
-      poll(myRun);
+      shortCloses = 0;
+      streamChat(myRun);
       viewerTimer = setInterval(() => refreshViewers(myRun), 60000);
     } catch (e) { handleError(e, myRun); }
   }
@@ -449,6 +459,115 @@
     } else {
       sysMessage('目前沒有偵測到直播<br><small>開播後按「重新偵測」。</small>', true);
     }
+  }
+
+  // ---------- 即時模式：YouTube 主動推送新留言 ----------
+  let streamCtrl = null, shortCloses = 0, useSse = true;
+
+  function makeParser(onObj) {
+    let buf = '', mode = null, i = 0, depth = 0, inStr = false, esc = false, startAt = -1;
+    return chunk => {
+      buf += chunk;
+      if (mode === null) {
+        const t = buf.trimStart();
+        if (!t) return;
+        mode = t.startsWith('data:') ? 'sse' : 'json';
+      }
+      if (mode === 'sse') {
+        const re = /\r?\n\r?\n/;
+        let m;
+        while ((m = re.exec(buf))) {
+          const ev = buf.slice(0, m.index);
+          buf = buf.slice(m.index + m[0].length);
+          const data = ev.split(/\r?\n/).filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+          if (data) { try { onObj(JSON.parse(data)); } catch (e) {} }
+        }
+        return;
+      }
+      // JSON 陣列串流：逐字找出每個完整的 {...}
+      for (; i < buf.length; i++) {
+        const c = buf[i];
+        if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+        if (c === '"') { inStr = true; continue; }
+        if (c === '{') { if (depth === 0) startAt = i; depth++; }
+        else if (c === '}') {
+          depth--;
+          if (depth === 0 && startAt >= 0) {
+            const txt = buf.slice(startAt, i + 1);
+            buf = buf.slice(i + 1); i = -1; startAt = -1;
+            try { onObj(JSON.parse(txt)); } catch (e) {}
+          }
+        }
+      }
+    };
+  }
+
+  function handleBatch(r, myRun) {
+    if (myRun !== runId) return;
+    if (r.error) return;
+    if (r.nextPageToken) pageToken = r.nextPageToken;
+    const items = r.items || [];
+    const list = firstPage ? items.slice(-30) : items;
+    list.forEach(it => renderItem(it, firstPage));
+    if (firstPage && items.length) { chat.scrollTop = chat.scrollHeight; }
+    if (firstPage) firstPage = false;
+    if (r.offlineAt) ended();
+  }
+
+  async function streamChat(myRun) {
+    if (myRun !== runId) return;
+    const qs = new URLSearchParams({ liveChatId, maxResults: '500', key: cfg.apiKey });
+    qs.append('part', 'id'); qs.append('part', 'snippet'); qs.append('part', 'authorDetails');
+    if (pageToken) qs.set('pageToken', pageToken);
+    if (useSse) qs.set('alt', 'sse');
+    const startedAt = Date.now();
+    streamCtrl = new AbortController();
+    addQuota(5);
+    let res;
+    try {
+      res = await fetch('https://youtube.googleapis.com/youtube/v3/liveChat/messages/stream?' + qs.toString(), { signal: streamCtrl.signal });
+    } catch (e) {
+      if (myRun !== runId) return;
+      return fallbackToPolling(myRun);
+    }
+    if (myRun !== runId) return;
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      const err = json.error || {};
+      const reason = (err.errors && err.errors[0] && err.errors[0].reason) || '';
+      if (reason === 'liveChatEnded' || reason === 'liveChatNotFound') return ended();
+      if (reason === 'quotaExceeded' || reason === 'keyInvalid' || /referer|referrer|blocked/i.test(err.message || '')) {
+        const e = new Error(err.message || ('HTTP ' + res.status)); e.reason = reason; e.status = res.status;
+        return handleError(e, myRun);
+      }
+      if (useSse && res.status === 400) { useSse = false; return streamChat(myRun); }
+      return fallbackToPolling(myRun);
+    }
+    setStatus('live', '直播中・即時', $('title').textContent);
+    const parse = makeParser(obj => handleBatch(obj, myRun));
+    try {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        parse(dec.decode(value, { stream: true }));
+        if (myRun !== runId) return;
+      }
+    } catch (e) {
+      if (myRun !== runId) return;
+    }
+    if (myRun !== runId) return;
+    // YouTube 會定期關閉連線，用 pageToken 接回去；太常被關就改用一般模式
+    if (Date.now() - startedAt < 10000) shortCloses++; else shortCloses = 0;
+    if (shortCloses >= 3) return fallbackToPolling(myRun);
+    pollTimer = setTimeout(() => streamChat(myRun), 1000);
+  }
+
+  function fallbackToPolling(myRun) {
+    if (myRun !== runId) return;
+    setStatus('live', '直播中', $('title').textContent);
+    poll(myRun);
   }
 
   async function poll(myRun) {
