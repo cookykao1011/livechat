@@ -78,6 +78,8 @@
   .role { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--ring) 18%, transparent); color: var(--ring); }
   .time { color: var(--faint); font-family: var(--num); font-size: 13px; }
   .text { word-break: break-word; }
+  .emo { display: inline-block; font-size: .62em; line-height: 1; padding: .3em .55em; margin: 0 .12em; border-radius: 999px;
+    background: color-mix(in srgb, var(--dark) 22%, transparent); color: color-mix(in srgb, var(--dark) 65%, #fff); vertical-align: .2em; white-space: nowrap; }
 
   .msg.sc, .msg.newmem { border: none; border-radius: 16px; padding: 14px; margin: 8px 0;
     background: linear-gradient(100deg, color-mix(in srgb, var(--hl) 26%, var(--board)) 0%, var(--board-2) 70%);
@@ -291,6 +293,25 @@
     return d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
   }
 
+  // YouTube 專屬表情（例如 :face-blue-smiling:）和頻道會員表情（:_名稱:），
+  // API 只給文字代碼、不給圖片，所以改成小標籤顯示，比較好讀
+  const EMO_RE = /:(_?[A-Za-z\u00C0-\uFFFF][\w\-\u00C0-\uFFFF]*):/g;
+  function fillText(el, text) {
+    let last = 0, m;
+    EMO_RE.lastIndex = 0;
+    while ((m = EMO_RE.exec(text))) {
+      if (m.index > last) el.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const chip = document.createElement('span');
+      chip.className = 'emo';
+      chip.textContent = m[1].replace(/^_/, '').replace(/-/g, ' ');
+      chip.title = m[0];
+      el.appendChild(chip);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) el.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function speakable(text) { return text.replace(EMO_RE, ' ').replace(/\s+/g, ' ').trim(); }
+
   function renderItem(item, quiet) {
     const s = item.snippet || {}, a = item.authorDetails || {};
     const type = s.type || 'textMessageEvent';
@@ -332,7 +353,7 @@
     if (amount) { const am = document.createElement('span'); am.className = 'amount'; am.textContent = amount; meta.appendChild(am); }
     const tm = document.createElement('span'); tm.className = 'time'; tm.textContent = fmtTime(s.publishedAt);
     meta.appendChild(tm);
-    const tx = document.createElement('div'); tx.className = 'text'; tx.textContent = text;
+    const tx = document.createElement('div'); tx.className = 'text'; fillText(tx, text);
     body.append(meta, tx);
     row.append(img, body);
 
@@ -344,7 +365,8 @@
 
     if (!quiet && !a.isChatOwner) {
       playSound(soundKind);
-      speak(name, amount ? `${amount}，${text}` : text);
+      const said = speakable(text);
+      if (said || amount) speak(name, amount ? `${amount}，${said}` : said);
     }
   }
 
@@ -664,7 +686,7 @@
     $('viewers').textContent = '128';
     chat.innerHTML = '';
     const names = ['小明', 'PADmaster', '轉珠新手', 'Ruri', '阿龍', '貓貓', 'TaipeiGamer', '夜貓子'];
-    const texts = ['晚安～', '這隊好強', '8 連鎖！！！', '剛剛那個轉珠太神了', '求隊伍配置', '今天抽卡了嗎', '哈哈哈哈', '加油加油', '這關我卡好久', '主播轉珠好快'];
+    const texts = ['晚安～ 😆🎉', '這隊好強 :face-blue-smiling:', ':_cookyHi::_cookyHi:', '8 連鎖！！！', '剛剛那個轉珠太神了', '求隊伍配置', '今天抽卡了嗎', '哈哈哈哈', '加油加油', '這關我卡好久', '主播轉珠好快'];
     const pick = a => a[Math.floor(Math.random() * a.length)];
     let n = 0;
     function make(type) {
