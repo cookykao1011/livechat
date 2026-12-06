@@ -7,126 +7,186 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="直播留言">
-<meta name="theme-color" content="#0f1115">
+<meta name="theme-color" content="#1b1f3b">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
 <title>直播留言</title>
 <style>
   :root {
-    --bg: #0f1115; --panel: #181b22; --line: #2a2f3a; --text: #eef0f4; --dim: #8b93a3;
-    --owner: #ffd54a; --mod: #6cb6ff; --member: #4cd68a; --accent: #ff5a5f;
+    --board: #1b1f3b; --board-2: #20254a; --panel: #262b52; --edge: #353b6b;
+    --ink: #f3f1ff; --muted: #9aa0c8; --faint: #636a99;
+    --fire: #ff6b5a; --water: #4fb3ff; --wood: #5ad17a; --light: #ffd04d; --dark: #b07cff; --heal: #ff8fc7;
     --fs: 26px;
+    --num: "Fredoka", "Noto Sans TC", -apple-system, sans-serif;
+    --body: "Noto Sans TC", -apple-system, "PingFang TC", sans-serif;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: var(--board); color: var(--ink); font-family: var(--body); overflow: hidden; }
   body { display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
 
-  header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel);
-    border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .status { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; min-width: 0; flex: 1 1 260px; }
-  .dot { width: 12px; height: 12px; border-radius: 50%; background: #555; flex: none; }
-  .dot.live { background: var(--accent); box-shadow: 0 0 0 4px rgba(255,90,95,.25); animation: pulse 1.6s infinite; }
-  .dot.wait { background: #e0a030; }
-  @keyframes pulse { 50% { box-shadow: 0 0 0 8px rgba(255,90,95,0); } }
-  .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-weight: 400; }
-  .stats { display: flex; gap: 14px; font-size: 15px; color: var(--dim); }
-  .stats b { color: var(--text); font-size: 18px; }
-  .btns { display: flex; gap: 6px; }
-  button { font: inherit; color: var(--text); background: #252a35; border: 1px solid var(--line);
-    border-radius: 10px; padding: 8px 12px; font-size: 17px; cursor: pointer; }
-  button:active { transform: scale(.96); }
-  button.off { opacity: .4; }
-  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 700; }
+  /* 寶珠 */
+  .orb { width: 18px; height: 18px; border-radius: 50%; flex: none; position: relative;
+    background: radial-gradient(circle at 34% 30%, #fff 0 9%, var(--c, #6b7099) 32%, color-mix(in srgb, var(--c, #6b7099) 55%, #000) 100%); }
+  .orb.fire { --c: var(--fire); } .orb.water { --c: var(--water); } .orb.wood { --c: var(--wood); }
+  .orb.light { --c: var(--light); } .orb.dark { --c: var(--dark); } .orb.heal { --c: var(--heal); }
 
-  main { flex: 1; overflow-y: auto; padding: 8px 14px 90px; -webkit-overflow-scrolling: touch; }
-  .msg { display: flex; gap: 12px; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.04);
-    font-size: var(--fs); line-height: 1.35; animation: fadein .25s; }
-  @keyframes fadein { from { opacity: 0; transform: translateY(6px); } }
-  .msg img { width: calc(var(--fs) * 1.4); height: calc(var(--fs) * 1.4); border-radius: 50%; flex: none; background: #333; }
-  .msg .name { font-weight: 700; color: var(--dim); margin-right: 8px; font-size: .8em; }
-  .msg.owner .name { color: var(--owner); }
-  .msg.mod .name { color: var(--mod); }
-  .msg.member .name { color: var(--member); }
-  .msg .text { word-break: break-word; }
-  .msg .time { color: #555c6a; font-size: .55em; margin-left: 6px; }
-  .msg.sc { background: linear-gradient(90deg, rgba(255,90,95,.28), rgba(255,90,95,.06)); border-radius: 12px; border: none; margin: 6px 0; padding: 10px; }
-  .msg.newmem { background: linear-gradient(90deg, rgba(76,214,138,.25), rgba(76,214,138,.05)); border-radius: 12px; border: none; margin: 6px 0; padding: 10px; }
-  .amount { display: inline-block; background: var(--accent); color: #fff; border-radius: 8px; padding: 0 8px; margin-right: 8px; font-weight: 800; font-size: .8em; }
-  .sys { text-align: center; color: var(--dim); padding: 40px 20px; font-size: 20px; line-height: 1.7; }
-  .sys button { margin-top: 16px; }
+  /* 頂部列 */
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 18px; background: var(--board-2); border-bottom: 1px solid var(--edge); }
+  .status { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+  #dot { width: 26px; height: 26px; transition: filter .3s; }
+  #dot.live { --c: var(--fire); animation: glow 2s ease-in-out infinite; }
+  #dot.wait { --c: var(--light); }
+  @keyframes glow { 50% { filter: drop-shadow(0 0 8px var(--fire)); } }
+  @media (prefers-reduced-motion: reduce) { #dot.live { animation: none; filter: drop-shadow(0 0 6px var(--fire)); } }
+  .status-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  #statusText { font-weight: 700; font-size: 17px; }
+  #title { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #title:empty { display: none; }
+
+  .viewers { display: flex; align-items: baseline; gap: 6px; padding-right: 6px; }
+  #viewers { font-family: var(--num); font-weight: 600; font-size: 30px; line-height: 1; }
+  .viewers span { color: var(--muted); font-size: 14px; }
+
+  .tools { display: flex; gap: 6px; align-items: center; }
+  .tools .sep { width: 1px; height: 28px; background: var(--edge); margin: 0 4px; }
+  .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; border: none;
+    background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
+  .icon-btn svg { width: 24px; height: 24px; }
+  .icon-btn:hover { background: var(--panel); color: var(--ink); }
+  .icon-btn:active { transform: scale(.94); }
+  .icon-btn[aria-pressed="true"] { color: var(--light); background: color-mix(in srgb, var(--light) 14%, transparent); }
+  .text-btn { height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--edge); background: var(--panel);
+    color: var(--ink); font: 500 16px var(--body); display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .text-btn svg { width: 20px; height: 20px; color: var(--water); }
+  .text-btn:active { transform: scale(.97); }
+  :focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+
+  /* 留言 */
+  main { flex: 1; overflow-y: auto; padding: 10px 18px 100px; -webkit-overflow-scrolling: touch; }
+  .msg { display: flex; gap: 14px; padding: 10px 6px; font-size: var(--fs); line-height: 1.4; }
+  .msg + .msg { border-top: 1px solid rgba(255,255,255,.045); }
+  .avatar { width: calc(var(--fs) * 1.7); height: calc(var(--fs) * 1.7); border-radius: 50%; flex: none; object-fit: cover;
+    background: var(--panel); box-shadow: 0 0 0 3px var(--board), 0 0 0 5px var(--ring, transparent); margin: 4px; }
+  .msg.owner { --ring: var(--light); } .msg.mod { --ring: var(--water); } .msg.member { --ring: var(--wood); }
+  .body { min-width: 0; }
+  .meta { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); margin-bottom: 1px; flex-wrap: wrap; }
+  .name { font-weight: 700; }
+  .msg.owner .name { color: var(--light); } .msg.mod .name { color: var(--water); } .msg.member .name { color: var(--wood); }
+  .role { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--ring) 18%, transparent); color: var(--ring); }
+  .time { color: var(--faint); font-family: var(--num); font-size: 13px; }
+  .text { word-break: break-word; }
+
+  .msg.sc, .msg.newmem { border: none; border-radius: 16px; padding: 14px; margin: 8px 0;
+    background: linear-gradient(100deg, color-mix(in srgb, var(--hl) 26%, var(--board)) 0%, var(--board-2) 70%);
+    box-shadow: inset 4px 0 0 var(--hl); }
+  .msg.sc + .msg, .msg.newmem + .msg { border-top: none; }
+  .msg.sc { --hl: var(--fire); } .msg.newmem { --hl: var(--heal); }
+  .amount { font-family: var(--num); font-weight: 600; font-size: 17px; color: #fff; background: var(--hl); padding: 2px 10px; border-radius: 999px; }
+  .msg.sc .text { font-weight: 500; }
+
+  .sys { text-align: center; color: var(--muted); padding: 56px 24px; font-size: 19px; line-height: 1.8; }
+  .sys small { color: var(--faint); font-size: 15px; }
+  .sys .text-btn { margin: 20px auto 0; }
+  .orb-row { display: flex; gap: 10px; justify-content: center; margin-bottom: 18px; }
+  .orb-row .orb { width: 26px; height: 26px; }
+  .sys.ended .orb-row { opacity: .5; }
 
   #jump { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%);
-    display: none; background: var(--accent); border: none; font-weight: 700; padding: 12px 22px; border-radius: 30px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+    display: none; border: none; background: var(--water); color: #0d1430; font: 700 16px var(--body);
+    padding: 12px 22px; border-radius: 999px; box-shadow: 0 8px 24px rgba(5,8,25,.6); cursor: pointer; }
 
-  .overlay { position: fixed; inset: 0; background: rgba(8,9,12,.92); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
+  /* 彈出視窗 */
+  .overlay { position: fixed; inset: 0; background: rgba(14,16,34,.88); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
   .overlay.hidden { display: none; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 26px; width: min(560px, 100%); max-height: 90vh; overflow-y: auto; }
-  .card h2 { margin: 0 0 6px; }
-  .card p { color: var(--dim); line-height: 1.6; margin: 6px 0 16px; }
-  .start-btn { width: 100%; font-size: 24px; padding: 18px; }
-  label { display: block; margin: 16px 0 6px; font-weight: 600; }
-  label small { color: var(--dim); font-weight: 400; display: block; margin-top: 2px; }
-  input, select { width: 100%; font: inherit; font-size: 17px; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #0c0e12; color: var(--text); }
-  .row { display: flex; gap: 10px; margin-top: 22px; }
-  .row button { flex: 1; padding: 14px; }
+  .card { background: var(--board-2); border: 1px solid var(--edge); border-radius: 24px; padding: 32px; width: min(520px, 100%); max-height: 90vh; overflow-y: auto; }
+  .card h2 { margin: 0 0 8px; font-size: 26px; }
+  .card p { color: var(--muted); line-height: 1.7; margin: 0 0 24px; }
+  .start .orb-row { justify-content: flex-start; margin-bottom: 22px; }
+  .start .orb-row .orb { width: 34px; height: 34px; }
+  .primary { width: 100%; height: 56px; border: none; border-radius: 16px; background: var(--fire); color: #fff; font: 700 20px var(--body); cursor: pointer; }
+  .primary:active { transform: scale(.98); }
+  .field { margin-bottom: 18px; }
+  .field label { display: block; font-weight: 700; margin-bottom: 4px; }
+  .field .hint { color: var(--faint); font-size: 14px; margin-bottom: 8px; }
+  input, select { width: 100%; font: 16px var(--body); padding: 13px 14px; border-radius: 12px; border: 1px solid var(--edge); background: var(--board); color: var(--ink); }
+  input::placeholder { color: var(--faint); }
+  .actions { display: flex; gap: 10px; margin-top: 26px; }
+  .actions .text-btn { flex: 1; justify-content: center; }
+  .actions .primary { flex: 1.4; height: 44px; font-size: 16px; border-radius: 12px; }
+  .quota-line { color: var(--faint); font-size: 14px; margin-top: 18px; }
+  .quota-line b { font-family: var(--num); color: var(--muted); font-weight: 500; }
+
+  @media (max-width: 760px) {
+    header { flex-wrap: wrap; gap: 10px; }
+    .tools { width: 100%; justify-content: space-between; }
+  }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="status"><span class="dot" id="dot"></span><span id="statusText">準備中</span><span class="title" id="title"></span></div>
-  <div class="stats">
-    <span>👀 <b id="viewers">–</b></span>
-    <span title="YouTube API 今日用量（每日上限 10,000）">📊 <b id="quota">0</b></span>
+  <div class="status">
+    <span class="orb" id="dot"></span>
+    <div class="status-text"><span id="statusText">準備中</span><span id="title"></span></div>
   </div>
-  <div class="btns">
-    <button id="btnRefresh" title="重新偵測直播">🔄</button>
-    <button id="btnManage" title="在 YouTube 管理留言">🛡️ 管理</button>
-    <button id="btnSmaller" title="字變小">A−</button>
-    <button id="btnBigger" title="字變大">A+</button>
-    <button id="btnSound" title="提示音">🔔</button>
-    <button id="btnTts" title="語音唸留言">🗣️</button>
-    <button id="btnSettings" title="設定">⚙️</button>
+  <div class="viewers" title="目前觀看人數"><b id="viewers">–</b><span>人在看</span></div>
+  <div class="tools">
+    <button class="text-btn" id="btnManage" title="到 YouTube 刪留言、禁言">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg>管理留言</button>
+    <span class="sep"></span>
+    <button class="icon-btn" id="btnSmaller" aria-label="字變小" title="字變小">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l4-10 4 10M5.5 14.5h5"/><path d="M15 12h6"/></svg></button>
+    <button class="icon-btn" id="btnBigger" aria-label="字變大" title="字變大">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l5-14 5 14M5 15h6"/><path d="M15 12h6M18 9v6"/></svg></button>
+    <button class="icon-btn" id="btnSound" aria-label="提示音" title="新留言提示音">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 003.4 0"/></svg></button>
+    <button class="icon-btn" id="btnTts" aria-label="語音唸留言" title="語音唸留言">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg></button>
+    <button class="icon-btn" id="btnRefresh" aria-label="重新偵測直播" title="重新偵測直播">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+    <button class="icon-btn" id="btnSettings" aria-label="設定" title="設定">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
   </div>
 </header>
 
 <main id="chat"></main>
 <button id="jump">↓ 新留言</button>
 
-<!-- 開始畫面：iPad 需要先點一下才能播放聲音 -->
 <div class="overlay" id="startOverlay">
-  <div class="card">
-    <h2>🎮 直播留言</h2>
-    <p>點下方按鈕開始。會自動偵測你頻道正在進行的直播，並保持螢幕常亮。</p>
-    <button class="primary start-btn" id="btnStart">開始</button>
+  <div class="card start">
+    <div class="orb-row"><span class="orb fire"></span><span class="orb water"></span><span class="orb wood"></span><span class="orb light"></span><span class="orb dark"></span><span class="orb heal"></span></div>
+    <h2>直播留言</h2>
+    <p>會自動找到你正在播的直播，直播期間螢幕保持常亮。</p>
+    <button class="primary" id="btnStart">開始</button>
   </div>
 </div>
 
-<!-- 設定 -->
 <div class="overlay hidden" id="settingsOverlay">
   <div class="card">
-    <h2>⚙️ 設定</h2>
-    <p>設定只會存在這台 iPad 上，不會上傳到任何地方。</p>
-    <label>YouTube API 金鑰
-      <small>在 Google Cloud 申請的 YouTube Data API v3 金鑰</small></label>
-    <input id="inKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza...">
-    <label>頻道 ID</label>
-    <input id="inChannel" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <label>指定直播影片 ID（選填）
-      <small>留空 = 自動偵測。自動偵測失敗時，可貼上直播網址 v= 後面那串</small></label>
-    <input id="inVideo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空自動偵測">
-    <label>留言更新頻率
-      <small>越快越即時，但越耗 API 額度（每日上限 10,000）</small></label>
-    <select id="inInterval">
-      <option value="5">每 5 秒（約可撐 1.5 小時）</option>
-      <option value="8">每 8 秒（約可撐 2.5 小時）</option>
-      <option value="12">每 12 秒（約可撐 4 小時）</option>
-      <option value="20">每 20 秒（約可撐 6 小時）</option>
-    </select>
-    <div class="row">
-      <button id="btnTestSound">🔔 測試聲音</button>
-      <button id="btnCancel">取消</button>
+    <h2>設定</h2>
+    <p>設定只存在這台 iPad 上。</p>
+    <div class="field"><label for="inKey">YouTube API 金鑰</label>
+      <input id="inKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="AIza…"></div>
+    <div class="field"><label for="inChannel">頻道 ID</label>
+      <input id="inChannel" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="field"><label for="inVideo">指定直播（選填）</label>
+      <div class="hint">留空會自動偵測。偵測不到時，可以貼上直播網址。</div>
+      <input id="inVideo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="留空自動偵測"></div>
+    <div class="field"><label for="inInterval">留言更新頻率</label>
+      <div class="hint">越快越即時，但會用掉越多每日額度。</div>
+      <select id="inInterval">
+        <option value="5">每 5 秒・約可播 1.5 小時</option>
+        <option value="8">每 8 秒・約可播 2.5 小時</option>
+        <option value="12">每 12 秒・約可播 4 小時</option>
+        <option value="20">每 20 秒・約可播 6 小時</option>
+      </select></div>
+    <div class="quota-line">今日已用額度 <b id="quota">0</b> / 10,000</div>
+    <div class="actions">
+      <button class="text-btn" id="btnTestSound">試聽提示音</button>
+      <button class="text-btn" id="btnCancel">取消</button>
       <button class="primary" id="btnSave">儲存</button>
     </div>
   </div>
@@ -192,7 +252,7 @@
 
   // ---------- 畫面 ----------
   function setStatus(kind, text, title) {
-    $('dot').className = 'dot' + (kind === 'live' ? ' live' : kind === 'wait' ? ' wait' : '');
+    $('dot').className = 'orb' + (kind === 'live' ? ' live' : kind === 'wait' ? ' wait' : '');
     $('statusText').textContent = text;
     $('title').textContent = title || '';
   }
@@ -200,10 +260,11 @@
     chat.innerHTML = '';
     const d = document.createElement('div');
     d.className = 'sys';
-    d.innerHTML = html;
+    d.innerHTML = ORBS + html;
     if (withRetry) {
       const b = document.createElement('button');
-      b.textContent = '🔄 重新偵測';
+      b.className = 'text-btn';
+      b.textContent = '重新偵測';
       b.onclick = () => start();
       d.appendChild(document.createElement('br'));
       d.appendChild(b);
@@ -212,9 +273,10 @@
   }
   function applyFont() { document.documentElement.style.setProperty('--fs', cfg.fontSize + 'px'); }
   function applyToggles() {
-    $('btnSound').classList.toggle('off', !cfg.sound);
-    $('btnTts').classList.toggle('off', !cfg.tts);
+    $('btnSound').setAttribute('aria-pressed', String(cfg.sound));
+    $('btnTts').setAttribute('aria-pressed', String(cfg.tts));
   }
+  const ORBS = '<div class="orb-row">' + ['fire','water','wood','light','dark','heal'].map(c => `<span class="orb ${c}"></span>`).join('') + '</div>';
   function nearBottom() { return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 120; }
 
   function fmtTime(iso) {
@@ -240,11 +302,11 @@
       const det = s.superChatDetails || s.superStickerDetails || {};
       amount = det.amountDisplayString || '';
       if (type === 'superChatEvent') text = det.userComment || '';
-      else text = '（Super Sticker）';
+      else text = '送出了 Super Sticker';
     } else if (type === 'newSponsorEvent' || type === 'memberMilestoneChatEvent' ||
                type === 'membershipGiftingEvent' || type === 'giftMembershipReceivedEvent') {
       cls += ' newmem'; soundKind = 'member';
-      if (!text) text = '🎉 加入會員！';
+      if (!text) text = '加入了會員！';
     } else if (type !== 'textMessageEvent') {
       return; // 其他系統事件略過
     }
@@ -252,22 +314,26 @@
     const row = document.createElement('div');
     row.className = cls;
     const img = document.createElement('img');
-    img.loading = 'lazy'; img.alt = '';
+    img.className = 'avatar'; img.loading = 'lazy'; img.alt = '';
     if (a.profileImageUrl) img.src = a.profileImageUrl;
-    const body = document.createElement('div');
-    if (amount) { const am = document.createElement('span'); am.className = 'amount'; am.textContent = amount; body.appendChild(am); }
-    const nm = document.createElement('span'); nm.className = 'name';
-    nm.textContent = (a.isChatOwner ? '👑 ' : a.isChatModerator ? '🔧 ' : '') + name;
-    const tx = document.createElement('span'); tx.className = 'text'; tx.textContent = text;
+    const body = document.createElement('div'); body.className = 'body';
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const nm = document.createElement('span'); nm.className = 'name'; nm.textContent = name;
+    meta.appendChild(nm);
+    const roleText = a.isChatOwner ? '主播' : a.isChatModerator ? '管理員' : a.isChatSponsor ? '會員' : '';
+    if (roleText) { const r = document.createElement('span'); r.className = 'role'; r.textContent = roleText; meta.appendChild(r); }
+    if (amount) { const am = document.createElement('span'); am.className = 'amount'; am.textContent = amount; meta.appendChild(am); }
     const tm = document.createElement('span'); tm.className = 'time'; tm.textContent = fmtTime(s.publishedAt);
-    body.append(nm, tx, tm);
+    meta.appendChild(tm);
+    const tx = document.createElement('div'); tx.className = 'text'; tx.textContent = text;
+    body.append(meta, tx);
     row.append(img, body);
 
     const stick = nearBottom();
     chat.appendChild(row);
     while (chat.children.length > MAX_MSGS) chat.removeChild(chat.firstChild);
     if (stick) chat.scrollTop = chat.scrollHeight;
-    else { unseen++; $('jump').textContent = `↓ 新留言 ${unseen}`; $('jump').style.display = 'block'; }
+    else { unseen++; $('jump').textContent = `↓ ${unseen} 則新留言`; $('jump').style.display = 'block'; }
 
     if (!quiet && !a.isChatOwner) {
       playSound(soundKind);
@@ -343,7 +409,7 @@
 
     if (!cfg.apiKey) {
       setStatus('', '尚未設定');
-      sysMessage('還沒有輸入 YouTube API 金鑰。<br>請按右上角 ⚙️ 設定。');
+      sysMessage('還沒有輸入 YouTube API 金鑰。<br><small>按右上角的齒輪圖示，貼上金鑰後儲存。</small>');
       return;
     }
 
@@ -378,10 +444,10 @@
     // 剛開播時 YouTube 搜尋可能要 1～2 分鐘才找得到，自動再試幾次
     if (retryCount < 5) {
       retryCount++;
-      sysMessage(`目前沒有偵測到直播。<br><small>剛開播的話 YouTube 可能要 1～2 分鐘才找得到，<br>2 分鐘後會自動再試（第 ${retryCount}/5 次）。</small>`, true);
+      sysMessage(`目前沒有偵測到直播<br><small>剛開播時 YouTube 可能要 1～2 分鐘才找得到。<br>2 分鐘後自動再找一次（第 ${retryCount}/5 次）</small>`, true);
       retryTimer = setTimeout(() => { if (myRun === runId) start(true); }, 120000);
     } else {
-      sysMessage('目前沒有偵測到直播。<br><small>開播後請按「重新偵測」。</small>', true);
+      sysMessage('目前沒有偵測到直播<br><small>開播後按「重新偵測」。</small>', true);
     }
   }
 
@@ -426,8 +492,8 @@
     stopAll();
     setStatus('', '直播已結束', $('title').textContent);
     const d = document.createElement('div');
-    d.className = 'sys';
-    d.innerHTML = '— 直播已結束，辛苦了！—';
+    d.className = 'sys ended';
+    d.innerHTML = ORBS + '直播結束了，辛苦了！';
     chat.appendChild(d);
     chat.scrollTop = chat.scrollHeight;
   }
@@ -436,8 +502,8 @@
     if (myRun !== runId) return;
     stopAll();
     let msg = '發生錯誤：' + (e.message || e);
-    if (e.reason === 'quotaExceeded') msg = '今天的 YouTube API 額度用完了 😢<br><small>額度在台灣時間下午 3～4 點重置。<br>可以先按 🛡️ 管理，用 YouTube 原生留言頁。</small>';
-    else if (e.reason === 'keyInvalid' || e.status === 400 && /key/i.test(e.message)) msg = 'API 金鑰無效，請到 ⚙️ 設定檢查是否貼錯。';
+    if (e.reason === 'quotaExceeded') msg = '今天的 YouTube API 額度用完了<br><small>額度在台灣時間下午 3～4 點重置。<br>在那之前，可以按「管理留言」改看 YouTube 原生留言頁。</small>';
+    else if (e.reason === 'keyInvalid' || e.status === 400 && /key/i.test(e.message)) msg = 'API 金鑰無效<br><small>到設定檢查金鑰有沒有貼完整。</small>';
     else if (e.status === 403 && /referer|referrer|blocked/i.test(e.message)) msg = 'API 金鑰被限制擋下了。<br><small>請確認 Google Cloud 裡金鑰的「網站限制」有加入這個網址。</small>';
     else if (e instanceof TypeError) msg = '連不上網路，請檢查 Wi-Fi。';
     setStatus('', '錯誤');
@@ -448,7 +514,7 @@
   function startDemo() {
     const myRun = runId;
     videoId = 'demo';
-    setStatus('live', '直播中（示範模式）', '【龍族拼圖】週末挑戰！一起來轉珠');
+    setStatus('live', '直播中・示範模式', '【龍族拼圖】週末挑戰！一起來轉珠');
     $('viewers').textContent = '128';
     chat.innerHTML = '';
     const names = ['小明', 'PADmaster', '轉珠新手', 'Ruri', '阿龍', '貓貓', 'TaipeiGamer', '夜貓子'];
